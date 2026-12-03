@@ -1,0 +1,10 @@
+__pycache__/
+*.pyc
+.venv/
+.pytest_cache/
+.DS_Store
+wandb/
+data_synthetic/
+outputs_demo/
+last.pt
+.env

@@ -1,0 +1,26 @@
+# Core numerics / vision
+numpy==1.26.4
+opencv-python-headless==4.10.0.84
+Pillow==10.4.0
+pycocotools==2.0.8
+tqdm==4.67.1
+
+# Deep learning
+torch==2.5.1
+torchvision==0.20.1
+transformers==4.46.3
+
+# Experiment tracking
+tensorboard==2.18.0
+wandb==0.19.1
+
+# Scraping
+playwright==1.49.1
+
+# RAG / LLM
+sentence-transformers==3.3.1
+faiss-cpu==1.9.0.post1
+openai==1.57.0
+
+# Tests
+pytest==8.3.4
