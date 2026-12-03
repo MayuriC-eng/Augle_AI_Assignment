@@ -5,7 +5,7 @@
 
 Pipeline: Playwright scrape → Grounding DINO + SAM zero-shot labels → COCO JSON → from-scratch CNN detector (PyTorch) → RAG auditor with Python tool calling.
 
-> **Status:** the code is complete. Geometry, COCO validation and the auditor's tools were executed and tested on synthetic data (Section 8). The real scrape, labelling, training and live-LLM runs need internet, a GPU and an API key, so their evidence is produced by you with `run_on_colab.ipynb` (see `SUBMISSION_EVIDENCE.md`).
+> **Execution status (3 Dec 2026):** the Colab run reached model-weight downloads and the geometry self-test, and the test suite passed (34 tests). However, the real-data pipeline did **not** complete: the scraper stopped because Playwright was unavailable; the COCO file contained 0 images and 0 annotations; training and the auditor then failed because the dataset was empty. No trained checkpoint, meaningful training metrics, or successful live-LLM audit is evidenced by the supplied logs. See Section 8 for the exact results.
 
 ## 1. Repository layout
 
@@ -114,19 +114,116 @@ Or open `run_on_colab.ipynb` in Colab (GPU) and Run all. `./run_demo.sh` runs a 
 ## 7. Acceptance checklist and limitations
 See `SUBMISSION_EVIDENCE.md` for the requirement-by-requirement checklist and `LICENSE_REVIEW.md` for licensing. Limitations: pseudo-label quality needs human review; a from-scratch detector on ~150 images will have low mAP; Wikimedia results change over time, so the committed manifest and COCO file are the reproducible artefacts; library pins need a clean-install check.
 
-## 8. Demo run (synthetic data: actually executed)
+## 8. Execution report (Google Colab, 3 December 2026)
+
+This section records the results in the supplied `outputs/run_log.txt` and `config.json`. It is an execution report, **not a successful end-to-end demo**. The log contains failed pipeline attempts; the failures are reported transparently below.
+
+### 8.1 Runtime configuration
+
+The supplied `config.json` records these training settings:
+
+| Setting | Value |
+|---|---:|
+| Image size | 384 |
+| Batch size | 16 |
+| Maximum samples | 0 (no explicit cap) |
+| Epochs | 100 |
+| Learning rate | 0.002 |
+| Weight decay | 0.0001 |
+| Validation fraction | 0.20 |
+| Early-stopping patience | 15 |
+| Minimum improvement | 0.001 |
+| Gradient clipping | 5.0 |
+| Model width | 32 |
+| Data-loader workers | 2 |
+| Random seed | 42 |
+| Automatic mixed precision | Enabled |
+| Tracker | TensorBoard |
+| Visualisations per epoch | 8 |
+
+The run log reports `device=cuda` when the training script started, so the training attempt selected CUDA.
+
+### 8.2 Steps that completed
+
+- Grounding DINO Tiny weights downloaded and loaded (978/978 weight entries).
+- SAM ViT-Base weights downloaded and loaded (314/314 weight entries).
+- The COCO validator executed, but reported **0 images, 0 annotations, and 3 categories**. A validator accepting an empty COCO structure does not mean a usable dataset was created.
+- The geometry self-test passed: `20 random affine draws: mask IoU > 0.9, box error < 3 px`.
+- The Python test suite passed: **34 passed in 2.15s**.
+
+### 8.3 Errors and incomplete stages
+
+**Image collection — not completed**
+
+The scraper failed while importing Playwright:
 
 ```text
-$ python make_synthetic_demo.py --out data_synthetic
-wrote 80 images and 193 annotations to data_synthetic
-$ python collect_and_annotate.py validate --ann-out data_synthetic/annotations.json --image-dir data_synthetic/images
-INFO COCO validation passed: 80 images, 193 annotations, 3 categories
-$ python dataset.py --self-test
-self-test passed (20 random affine draws: mask IoU > 0.9, box error < 3 px)
-$ python llm_auditor.py --backend heuristic --embedder hash --demo      # full transcript: docs/auditor_demo_synthetic.txt
-Tool call: class_distribution({})  -> counts {"robot_arm": 81, "gripper": 32, "robot_base": 80}, max/min 2.53, under-represented: gripper
-Tool call: find_suspicious_small_boxes({}) -> 32 suspicious (16.6 % of boxes); worst: gripper 6.0x5.0 px in synth_0008.jpg
+ModuleNotFoundError: No module named 'playwright'
 ```
-![augmented synthetic samples](docs/augmentations_synthetic.jpg)
 
-Those runs used the offline heuristic router (no training log existed, so the overfitting question had nothing to retrieve) and the torch-free parts of the code. **Not yet run:** scrape, DINO/SAM labelling, training and the live LLM. Add their logs under `outputs/` and paste excerpts here before submitting.
+The supplied log does not show successful image collection. The annotation file subsequently remained empty.
+
+**COCO dataset**
+
+```text
+COCO validation passed: 0 images, 0 annotations, 3 categories
+```
+
+This is an empty dataset, not a successful real-data annotation result.
+
+**Model training — not completed**
+
+Training started with `train=0 val=0` and `device=cuda`, then stopped because the training dataset had no samples:
+
+```text
+ValueError: num_samples should be a positive integer value, but got num_samples=0
+```
+
+No completed training run, validation score, mAP50, `best.pt`, or `training_summary.json` is demonstrated by the supplied log.
+
+**LLM auditor — not completed**
+
+The auditor stopped while summarising the empty COCO annotations:
+
+```text
+ValueError: max() iterable argument is empty
+```
+
+The supplied log therefore does not demonstrate a successful RAG response or live LLM tool-calling session.
+
+### 8.4 Overall result
+
+| Component | Evidence-based status |
+|---|---|
+| Model-weight downloads | Completed |
+| COCO validation command | Executed; dataset empty |
+| Geometry self-test | Passed |
+| Automated test suite | 34 passed |
+| Playwright scraping | Failed — dependency missing |
+| Grounding DINO + SAM annotation of collected images | Not demonstrated |
+| CNN training | Failed — zero training samples |
+| Training metrics/checkpoint | Not generated in the supplied evidence |
+| LLM auditor | Failed — empty annotation set |
+| Successful end-to-end real-data run | Not completed |
+
+### 8.5 How to resume the pipeline
+
+Install Playwright and its Chromium browser in the Colab runtime before rerunning collection:
+
+```bash
+pip install playwright
+playwright install chromium
+```
+
+Then rerun the scraper, confirm that `data/images/` contains downloaded images, run annotation and validation, and verify that `data/annotations/instances.json` reports non-zero image and annotation counts. Only after that should training and the auditor be rerun.
+
+Do not report training accuracy, mAP, model checkpoint availability, or successful LLM answers unless a later run produces those outputs. Replace this section with updated evidence if a successful run is completed.
+
+---
+
+## 9. Reproducibility and submission notes
+
+- Keep `config.json` and the execution log with the submission so the reported settings and outcomes can be checked.
+- Do not commit API keys, access tokens, or other credentials.
+- The supplied run evidence is incomplete. The 34 passing tests and geometry self-test are valid test results, but they do not establish that scraping, annotation, training, or live LLM auditing completed successfully.
+- Review `SUBMISSION_EVIDENCE.md` for the requirement checklist and `LICENSE_REVIEW.md` for licensing notes.
